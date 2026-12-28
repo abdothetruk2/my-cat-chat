@@ -1,0 +1,6 @@
+{
+  "name": "MyCat",
+  "description": "تطبيق تواصل اجتماعي عربي للغرف الصوتية، المايكات، الوكالات، والهدايا",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

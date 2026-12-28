@@ -1,0 +1,498 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe MyCat user profile without PII (no email or phone stored).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Arabic or Latin display username (2-40 chars)."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short profile bio (0-180 chars)."
+        },
+        "avatarPreset": {
+          "type": "string",
+          "description": "Selected royal avatar theme preset key."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URI or URL."
+        },
+        "level": {
+          "type": "integer",
+          "description": "User level computed from experience points (1-100)."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Accumulated experience points."
+        },
+        "coinBalance": {
+          "type": "integer",
+          "description": "Current virtual coin balance for sending gifts."
+        },
+        "receivedGiftsCount": {
+          "type": "integer",
+          "description": "Total number of gifts received."
+        },
+        "sentGiftsCount": {
+          "type": "integer",
+          "description": "Total number of gifts sent."
+        },
+        "directoryVisible": {
+          "type": "boolean",
+          "description": "Whether the profile appears in member selection lists."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "bio",
+        "avatarPreset",
+        "level",
+        "xp",
+        "coinBalance",
+        "receivedGiftsCount",
+        "sentGiftsCount",
+        "directoryVisible",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoiceRoom": {
+      "title": "VoiceRoom",
+      "description": "Live Arabic social voice room with 10, 20, or 30 mic seats and a room host.",
+      "type": "object",
+      "properties": {
+        "hostId": {
+          "type": "string",
+          "description": "Room moderator/host UID."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of the room moderator."
+        },
+        "title": {
+          "type": "string",
+          "description": "Voice room title (2-60 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["chat", "music", "poetry", "gaming", "majlis"],
+          "description": "Room topic category."
+        },
+        "micCapacity": {
+          "type": "integer",
+          "enum": [10, 20, 30],
+          "description": "Total mic seats capacity (10, 20, or 30)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["live", "closed"],
+          "description": "Lifecycle status of the room."
+        },
+        "participantCount": {
+          "type": "integer",
+          "description": "Current number of active listeners/participants."
+        },
+        "occupiedMicsCount": {
+          "type": "integer",
+          "description": "Current number of occupied mic seats."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Room creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "hostId",
+        "hostName",
+        "title",
+        "category",
+        "micCapacity",
+        "status",
+        "participantCount",
+        "occupiedMicsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MicSeat": {
+      "title": "MicSeat",
+      "description": "Individual microphone seat inside a voice room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Parent voice room document ID."
+        },
+        "hostId": {
+          "type": "string",
+          "description": "Denormalized room host UID for moderator actions."
+        },
+        "seatIndex": {
+          "type": "integer",
+          "description": "1-based seat number (1-30)."
+        },
+        "occupantId": {
+          "type": "string",
+          "description": "UID of current speaker or empty string if vacant."
+        },
+        "occupantName": {
+          "type": "string",
+          "description": "Display name of current speaker."
+        },
+        "occupantAvatar": {
+          "type": "string",
+          "description": "Avatar preset of current speaker."
+        },
+        "muted": {
+          "type": "boolean",
+          "description": "Whether the microphone is muted."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Whether the room moderator locked this seat."
+        },
+        "speaking": {
+          "type": "boolean",
+          "description": "Live speaking indicator driven by audio input."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "roomId",
+        "hostId",
+        "seatIndex",
+        "occupantId",
+        "occupantName",
+        "occupantAvatar",
+        "muted",
+        "locked",
+        "speaking",
+        "updatedAt"
+      ]
+    },
+    "RoomParticipant": {
+      "title": "RoomParticipant",
+      "description": "Active member presence inside a voice room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Parent voice room ID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Participant UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Participant display name."
+        },
+        "avatarPreset": {
+          "type": "string",
+          "description": "Participant avatar preset."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Participant level."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["host", "listener"],
+          "description": "Participant role in the room."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user entered the room."
+        }
+      },
+      "required": [
+        "roomId",
+        "userId",
+        "displayName",
+        "avatarPreset",
+        "level",
+        "role",
+        "joinedAt"
+      ]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Live chat or gift announcement inside a voice room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Parent voice room ID."
+        },
+        "senderId": {
+          "type": "string",
+          "description": "Author UID."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Author display name."
+        },
+        "content": {
+          "type": "string",
+          "description": "Message text (1-240 chars)."
+        },
+        "messageType": {
+          "type": "string",
+          "enum": ["chat", "gift", "system"],
+          "description": "Type of room feed entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Message creation server timestamp."
+        }
+      },
+      "required": [
+        "roomId",
+        "senderId",
+        "senderName",
+        "content",
+        "messageType",
+        "createdAt"
+      ]
+    },
+    "Agency": {
+      "title": "Agency",
+      "description": "Social agency (وكالة) with an owner, assignable manager, and member roster.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Agency name (2-60 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Agency description (0-220 chars)."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Founder/owner UID."
+        },
+        "managerId": {
+          "type": "string",
+          "description": "Assigned agency manager UID."
+        },
+        "managerName": {
+          "type": "string",
+          "description": "Display name of assigned agency manager."
+        },
+        "badgeIcon": {
+          "type": "string",
+          "enum": ["crown", "shield", "star", "diamond"],
+          "description": "Agency emblem icon key."
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Count of active agency members."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the agency is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "ownerId",
+        "managerId",
+        "managerName",
+        "badgeIcon",
+        "memberCount",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AgencyMember": {
+      "title": "AgencyMember",
+      "description": "Member entry within an agency subcollection.",
+      "type": "object",
+      "properties": {
+        "agencyId": {
+          "type": "string",
+          "description": "Parent agency ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Denormalized agency owner UID."
+        },
+        "managerId": {
+          "type": "string",
+          "description": "Denormalized agency manager UID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Member UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name."
+        },
+        "avatarPreset": {
+          "type": "string",
+          "description": "Member avatar preset."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager", "member"],
+          "description": "Role inside the agency."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Join server timestamp."
+        }
+      },
+      "required": [
+        "agencyId",
+        "ownerId",
+        "managerId",
+        "userId",
+        "displayName",
+        "avatarPreset",
+        "role",
+        "joinedAt"
+      ]
+    },
+    "GiftTransaction": {
+      "title": "GiftTransaction",
+      "description": "Immutable record of a virtual gift sent between users.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "description": "UID of the gift sender."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the sender."
+        },
+        "recipientId": {
+          "type": "string",
+          "description": "UID of the gift recipient."
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Display name of the recipient."
+        },
+        "participants": {
+          "type": "array",
+          "description": "Bounded 2-element list [senderId, recipientId] for scoped history queries."
+        },
+        "giftCode": {
+          "type": "string",
+          "enum": ["rose", "coffee", "perfume", "crown", "falcon", "lion", "palace", "galaxy"],
+          "description": "Catalog identifier for the gift."
+        },
+        "giftName": {
+          "type": "string",
+          "description": "Localized Arabic name of the gift."
+        },
+        "cost": {
+          "type": "integer",
+          "description": "Coin cost of the gift."
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Optional voice room ID where the gift was sent."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Transaction server timestamp."
+        }
+      },
+      "required": [
+        "senderId",
+        "senderName",
+        "recipientId",
+        "recipientName",
+        "participants",
+        "giftCode",
+        "giftName",
+        "cost",
+        "roomId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe user profile documents indexed by Firebase Auth UID."
+    },
+    "/voice_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/VoiceRoom" },
+      "description": "Live voice rooms with host metadata and 10/20/30 mic capacity."
+    },
+    "/voice_rooms/{roomId}/mics/{seatKey}": {
+      "schema": { "$ref": "#/entities/MicSeat" },
+      "description": "Active microphone seat assignments and mute/lock states."
+    },
+    "/voice_rooms/{roomId}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/RoomParticipant" },
+      "description": "Current users present inside a voice room."
+    },
+    "/voice_rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Live room chat and gift feed."
+    },
+    "/agencies/{agencyId}": {
+      "schema": { "$ref": "#/entities/Agency" },
+      "description": "Registered MyCat agencies with owner and assigned manager."
+    },
+    "/agencies/{agencyId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/AgencyMember" },
+      "description": "Agency member roster subcollection."
+    },
+    "/gift_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/GiftTransaction" },
+      "description": "Immutable history of sent and received gifts."
+    }
+  }
+}
