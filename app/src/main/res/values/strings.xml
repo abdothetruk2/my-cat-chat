@@ -8,6 +8,13 @@
     <string name="auth_setup_profile_title">إكمال إنشاء الحساب</string>
     <string name="auth_setup_profile_subtitle">اختر اسم المستخدم والنبذة للبدء في عالم MyCat</string>
     <string name="auth_complete_registration">إنشاء الحساب والدخول</string>
+    <string name="auth_or_divider">أو الدخول السريع كضيف</string>
+    <string name="auth_guest_username_label">اسم المستخدم للضيف</string>
+    <string name="auth_guest_username_placeholder">اكتب اسمك للدخول فوراً</string>
+    <string name="auth_guest_sign_in">الدخول كضيف</string>
+    <string name="auth_guest_mode_note">وضع الضيف يعمل محلياً؛ يمكنك تسجيل الدخول بحساب Google في أي وقت للمزامنة والغرف السحابية</string>
+    <string name="guest_banner_label">وضع الضيف (محلي)</string>
+    <string name="guest_banner_upgrade">تسجيل بحساب Google</string>
     <string name="nav_home">الرئيسية</string>
     <string name="nav_agencies">الوكالات</string>
     <string name="nav_gifts">الهدايا</string>

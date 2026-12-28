@@ -5,14 +5,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Groups
@@ -35,7 +40,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -78,6 +86,7 @@ import com.example.ui.theme.ImperialGold
 import com.example.ui.theme.MyCatTheme
 import com.example.ui.theme.RoyalAmethystSurface
 import com.example.ui.theme.VelvetMidnight
+import com.example.viewmodel.GuestMyCatViewModel
 import com.example.viewmodel.MyCatViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -114,26 +123,296 @@ private enum class MyCatTab(
 @Composable
 private fun MyCatRootApp() {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var guestUsername by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            if (auth.currentUser != null) {
+                guestUsername = null
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser },
-        )
-    } else {
-        key(user.uid) {
-            AuthenticatedMyCatApp(
-                currentUserId = user.uid,
-                suggestedName = user.displayName.orEmpty(),
+    val activeGuest = guestUsername
+    when {
+        user != null -> {
+            key(user.uid) {
+                AuthenticatedMyCatApp(
+                    currentUserId = user.uid,
+                    suggestedName = user.displayName.orEmpty(),
+                )
+            }
+        }
+
+        !activeGuest.isNullOrBlank() -> {
+            key("guest_$activeGuest") {
+                GuestMyCatApp(
+                    initialUsername = activeGuest,
+                    onExitGuest = { guestUsername = null },
+                )
+            }
+        }
+
+        else -> {
+            AuthScreen(
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                onGuestSignIn = { name -> guestUsername = name },
             )
+        }
+    }
+}
+
+@Composable
+private fun GuestMyCatApp(
+    initialUsername: String,
+    onExitGuest: () -> Unit,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val guestViewModel: GuestMyCatViewModel = viewModel(
+        key = "guest_$initialUsername",
+        factory = viewModelFactory {
+            initializer { GuestMyCatViewModel(initialUsername) }
+        },
+    )
+
+    val userProfile by guestViewModel.userProfile.collectAsStateWithLifecycle()
+    val roomsState by guestViewModel.liveRoomsState.collectAsStateWithLifecycle()
+    val agenciesState by guestViewModel.agenciesState.collectAsStateWithLifecycle()
+    val giftHistoryState by guestViewModel.giftHistoryState.collectAsStateWithLifecycle()
+    val selectedAgencyId by guestViewModel.selectedAgencyId.collectAsStateWithLifecycle()
+    val selectedAgencyMembersState by guestViewModel.selectedAgencyMembersState.collectAsStateWithLifecycle()
+    val activeRoomId by guestViewModel.activeRoomId.collectAsStateWithLifecycle()
+    val activeRoom by guestViewModel.activeRoom.collectAsStateWithLifecycle()
+    val activeRoomMics by guestViewModel.activeRoomMics.collectAsStateWithLifecycle()
+    val activeRoomParticipants by guestViewModel.activeRoomParticipants.collectAsStateWithLifecycle()
+    val activeRoomMessages by guestViewModel.activeRoomMessages.collectAsStateWithLifecycle()
+    val liveMicAmplitude by guestViewModel.liveMicAmplitude.collectAsStateWithLifecycle()
+    val feedbackMessage by guestViewModel.feedbackMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(feedbackMessage) {
+        val msg = feedbackMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            guestViewModel.clearFeedback()
+        }
+    }
+
+    val room = activeRoom
+    if (!activeRoomId.isNullOrBlank() && room != null) {
+        Box(Modifier.fillMaxSize()) {
+            VoiceRoomDetailScreen(
+                room = room,
+                currentUser = userProfile,
+                micSeats = activeRoomMics,
+                participants = activeRoomParticipants,
+                messages = activeRoomMessages,
+                directoryUsers = emptyList(),
+                liveMicAmplitude = liveMicAmplitude,
+                onLeaveRoom = { guestViewModel.leaveActiveRoom() },
+                onCloseRoom = { guestViewModel.closeActiveRoom() },
+                onClaimMic = { seatIdx, _ -> guestViewModel.claimMicSeat(room, seatIdx) },
+                onLeaveMic = { seatIdx -> guestViewModel.leaveMicSeat(room.id, seatIdx) },
+                onToggleMute = { seatIdx, muted, hasPerm ->
+                    guestViewModel.setMicMuteState(room.id, seatIdx, muted, hasPerm)
+                },
+                onModeratorToggleLock = { seatIdx, _ ->
+                    guestViewModel.moderatorToggleLockSeat(room, seatIdx)
+                },
+                onModeratorKickSeat = { seatIdx ->
+                    guestViewModel.moderatorKickSeat(room.id, seatIdx)
+                },
+                onSendMessage = { text -> guestViewModel.sendRoomChatMessage(room.id, text) },
+                onSendGift = { _, _ -> guestViewModel.notifyCloudRequiredForSocialAction("إرسال الهدايا للأعضاء") },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = DeepRoyalPurple,
+                    contentColor = ChampagneGold,
+                )
+            }
+        }
+    } else {
+        var selectedTab by rememberSaveable { mutableStateOf(MyCatTab.HOME) }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 680.dp
+
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = {
+                    SnackbarHost(snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = DeepRoyalPurple,
+                            contentColor = ChampagneGold,
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (!useRail) {
+                        NavigationBar(
+                            containerColor = RoyalAmethystSurface,
+                            windowInsets = WindowInsets.navigationBars,
+                        ) {
+                            MyCatTab.entries.forEach { tab ->
+                                val selected = selectedTab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = stringResource(tab.labelRes),
+                                        )
+                                    },
+                                    label = { Text(stringResource(tab.labelRes)) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = VelvetMidnight,
+                                        selectedTextColor = ChampagneGold,
+                                        indicatorColor = ImperialGold,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    modifier = Modifier.testTag("guest_nav_tab_${tab.route}"),
+                                )
+                            }
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                RoyalGradientBackground {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        // Guest mode indicator with quick Google Sign-In upgrade
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = DeepPlumContainer,
+                            border = BorderStroke(1.dp, ImperialGold.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.guest_banner_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ChampagneGold,
+                                )
+                                TextButton(
+                                    onClick = onExitGuest,
+                                    modifier = Modifier.testTag("guest_upgrade_google_button"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.guest_banner_upgrade),
+                                        color = ImperialGold,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (useRail) {
+                                NavigationRail(containerColor = RoyalAmethystSurface) {
+                                    MyCatTab.entries.forEach { tab ->
+                                        val selected = selectedTab == tab
+                                        NavigationRailItem(
+                                            selected = selected,
+                                            onClick = { selectedTab = tab },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = stringResource(tab.labelRes),
+                                                )
+                                            },
+                                            label = { Text(stringResource(tab.labelRes)) },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = VelvetMidnight,
+                                                selectedTextColor = ChampagneGold,
+                                                indicatorColor = ImperialGold,
+                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                when (selectedTab) {
+                                    MyCatTab.HOME -> HomeRoomsScreen(
+                                        userProfile = userProfile,
+                                        roomsState = roomsState,
+                                        isBusy = false,
+                                        onCreateRoom = { title, cat, cap ->
+                                            guestViewModel.createRoom(title, cat, cap)
+                                        },
+                                        onEnterRoom = { targetRoom -> guestViewModel.openRoom(targetRoom) },
+                                    )
+
+                                    MyCatTab.AGENCIES -> AgenciesScreen(
+                                        currentUser = userProfile,
+                                        agenciesState = agenciesState,
+                                        selectedAgencyId = selectedAgencyId,
+                                        selectedAgencyMembersState = selectedAgencyMembersState,
+                                        directoryUsers = emptyList(),
+                                        isBusy = false,
+                                        onSelectAgency = { guestViewModel.selectAgency(it) },
+                                        onCreateAgency = { name, desc, badge ->
+                                            guestViewModel.createAgency(name, desc, badge)
+                                        },
+                                        onAddMember = { _, _ ->
+                                            guestViewModel.notifyCloudRequiredForSocialAction("إضافة أعضاء الوكالة")
+                                        },
+                                        onRemoveMember = { _, _, _ -> },
+                                        onAssignManager = { _, _ ->
+                                            guestViewModel.notifyCloudRequiredForSocialAction("تعيين مدير للوكالة")
+                                        },
+                                    )
+
+                                    MyCatTab.GIFTS -> GiftsScreen(
+                                        currentUser = userProfile,
+                                        directoryUsers = emptyList(),
+                                        giftHistoryState = giftHistoryState,
+                                        isBusy = false,
+                                        onClaimDailyBonus = { guestViewModel.claimDailyBonus() },
+                                        onSendGift = { _, _ ->
+                                            guestViewModel.notifyCloudRequiredForSocialAction("إرسال الهدايا للأعضاء")
+                                        },
+                                    )
+
+                                    MyCatTab.PROFILE -> ProfileScreen(
+                                        userProfile = userProfile,
+                                        giftHistoryState = giftHistoryState,
+                                        isBusy = false,
+                                        onUpdateProfile = { name, bio, preset, avatarUrl ->
+                                            guestViewModel.updateProfile(name, bio, preset, avatarUrl)
+                                        },
+                                        onSignOut = onExitGuest,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

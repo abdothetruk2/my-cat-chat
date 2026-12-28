@@ -82,12 +82,14 @@ import com.example.ui.theme.VelvetMidnight
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onGuestSignIn: (username: String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var guestUsername by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -120,7 +122,7 @@ fun AuthScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(270.dp)
+                        .height(236.dp)
                         .clip(RoundedCornerShape(28.dp))
                         .border(
                             1.5.dp,
@@ -152,7 +154,7 @@ fun AuthScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 18.dp, start = 16.dp, end = 16.dp),
+                            .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.app_name),
@@ -169,7 +171,7 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
 
                 // Highlights Row
                 Row(
@@ -193,11 +195,11 @@ fun AuthScreen(
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(18.dp))
 
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = DeepPlumContainer.copy(alpha = 0.9f),
+                    color = DeepPlumContainer.copy(alpha = 0.92f),
                     border = BorderStroke(1.dp, OrchidGlow.copy(alpha = 0.3f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -211,14 +213,14 @@ fun AuthScreen(
                             color = ChampagneGold,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = stringResource(R.string.auth_welcome_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
 
                         Button(
                             onClick = {
@@ -274,7 +276,7 @@ fun AuthScreen(
                         }
 
                         if (!errorMessage.isNullOrBlank()) {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(10.dp))
                             Text(
                                 text = errorMessage ?: "",
                                 style = MaterialTheme.typography.bodySmall,
@@ -283,9 +285,82 @@ fun AuthScreen(
                             )
                         }
 
+                        Spacer(Modifier.height(18.dp))
+
+                        // Divider between Google Sign-In and Guest Sign-In
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.dp)
+                                    .background(OrchidGlow.copy(alpha = 0.25f))
+                            )
+                            Text(
+                                text = stringResource(R.string.auth_or_divider),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ChampagneGold,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.dp)
+                                    .background(OrchidGlow.copy(alpha = 0.25f))
+                            )
+                        }
+
                         Spacer(Modifier.height(14.dp))
+
+                        OutlinedTextField(
+                            value = guestUsername,
+                            onValueChange = { if (it.length <= 40) guestUsername = it },
+                            label = { Text(stringResource(R.string.auth_guest_username_label)) },
+                            placeholder = { Text(stringResource(R.string.auth_guest_username_placeholder)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ImperialGold,
+                                unfocusedBorderColor = OrchidGlow.copy(alpha = 0.45f),
+                                focusedLabelColor = ChampagneGold,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("guest_username_input"),
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                val trimmed = guestUsername.trim()
+                                if (trimmed.length >= 2) {
+                                    onGuestSignIn(trimmed)
+                                }
+                            },
+                            enabled = !isLoading && guestUsername.trim().length >= 2,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (guestUsername.trim().length >= 2) ImperialGold else OrchidGlow.copy(alpha = 0.3f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("guest_sign_in_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.auth_guest_sign_in),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (guestUsername.trim().length >= 2) ChampagneGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
                         Text(
-                            text = stringResource(R.string.auth_create_account_hint),
+                            text = stringResource(R.string.auth_guest_mode_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
