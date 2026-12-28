@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -84,6 +86,7 @@ import com.example.data.MicSeat
 import com.example.data.RoomCategory
 import com.example.data.RoomMessage
 import com.example.data.RoomParticipant
+import com.example.data.RoomType
 import com.example.data.UserProfile
 import com.example.data.VoiceRoom
 import com.example.ui.components.CoinBadge
@@ -126,6 +129,7 @@ fun VoiceRoomDetailScreen(
 
     val context = LocalContext.current
     val isHost = room.hostId == currentUser.userId
+    val isVoiceRoom = RoomType.fromKey(room.roomType) == RoomType.VOICE
     val seatsByIndex = remember(micSeats) { micSeats.associateBy { it.seatIndex } }
     val mySeat = remember(micSeats, currentUser.userId) {
         micSeats.firstOrNull { it.occupantId == currentUser.userId }
@@ -213,7 +217,11 @@ fun VoiceRoomDetailScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "${room.hostName} • ${RoomCategory.fromKey(room.category).arabicLabel} • ${room.micCapacity} مايك",
+                                text = if (isVoiceRoom) {
+                                    "${room.hostName} • ${RoomCategory.fromKey(room.category).arabicLabel} • ${room.micCapacity} مايك"
+                                } else {
+                                    "${room.hostName} • ${RoomCategory.fromKey(room.category).arabicLabel} • غرفة عادية"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ChampagneGold,
                                 maxLines = 1,
@@ -265,37 +273,117 @@ fun VoiceRoomDetailScreen(
                 }
             }
 
-            // Mic Seats Stage Grid (10 / 20 / 30 seats)
-            val totalSeats = room.micCapacity.toInt().coerceIn(10, 30)
-            val seatNumbers = remember(totalSeats) { (1..totalSeats).map { it.toLong() } }
-            val columns = if (totalSeats <= 10) 5 else 5
+            val totalSeats = if (isVoiceRoom) room.micCapacity.toInt().coerceIn(10, 30) else 0
+            val seatNumbers = remember(totalSeats) {
+                if (totalSeats > 0) (1..totalSeats).map { it.toLong() } else emptyList()
+            }
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = DeepPlumContainer.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, ImperialGold.copy(alpha = 0.25f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1.15f)
-                    .padding(horizontal = 12.dp),
-            ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxSize(),
+            if (isVoiceRoom) {
+                // Mic Seats Stage Grid (10 / 20 / 30 seats)
+                val columns = 5
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = DeepPlumContainer.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, ImperialGold.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.15f)
+                        .padding(horizontal = 12.dp),
                 ) {
-                    items(seatNumbers, key = { it }) { seatIndex ->
-                        val seat = seatsByIndex[seatIndex]
-                        val isMe = seat?.occupantId == currentUser.userId
-                        MicSeatCell(
-                            seatIndex = seatIndex,
-                            seat = seat,
-                            isHostSeat = seat?.occupantId == room.hostId && room.hostId.isNotBlank(),
-                            localAmplitude = if (isMe && seat?.muted == false) liveMicAmplitude else 0f,
-                            onClick = { selectedSeatDialog = seatIndex to seat },
-                        )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        contentPadding = PaddingValues(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(seatNumbers, key = { it }) { seatIndex ->
+                            val seat = seatsByIndex[seatIndex]
+                            val isMe = seat?.occupantId == currentUser.userId
+                            MicSeatCell(
+                                seatIndex = seatIndex,
+                                seat = seat,
+                                isHostSeat = seat?.occupantId == room.hostId && room.hostId.isNotBlank(),
+                                localAmplitude = if (isMe && seat?.muted == false) liveMicAmplitude else 0f,
+                                onClick = { selectedSeatDialog = seatIndex to seat },
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Normal Room Lounge Card (No Mic Stage)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = DeepPlumContainer.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, OrchidGlow.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .testTag("normal_room_lounge_header"),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(ElevatedVioletCard)
+                                    .border(1.dp, OrchidGlow.copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Forum,
+                                    contentDescription = null,
+                                    tint = OrchidGlow,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.room_normal_badge),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ChampagneGold,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "دردش مباشرة مع الأعضاء وأرسل الهدايا بدون الحاجة لصعود المايك",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        if (participants.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(participants, key = { it.userId }) { member ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.width(56.dp),
+                                    ) {
+                                        RoyalAvatar(
+                                            presetKey = member.avatarPreset,
+                                            size = 40.dp,
+                                            isHost = member.role == "host",
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = member.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -309,7 +397,7 @@ fun VoiceRoomDetailScreen(
                 border = BorderStroke(1.dp, OrchidGlow.copy(alpha = 0.2f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.72f)
+                    .weight(if (isVoiceRoom) 0.72f else 1f)
                     .padding(horizontal = 12.dp),
             ) {
                 LazyColumn(
@@ -320,7 +408,11 @@ fun VoiceRoomDetailScreen(
                     if (messages.isEmpty()) {
                         item {
                             Text(
-                                text = "مرحباً بكم في الغرفة الصوتية! اصعد على أي مايك متاح أو أرسل رسالة في الدردشة.",
+                                text = if (isVoiceRoom) {
+                                    "مرحباً بكم في الغرفة الصوتية! اصعد على أي مايك متاح أو أرسل رسالة في الدردشة."
+                                } else {
+                                    "مرحباً بكم في الغرفة العادية! ابدأ الدردشة المباشرة وأرسل الهدايا للأعضاء."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -379,57 +471,59 @@ fun VoiceRoomDetailScreen(
                         .testTag("room_chat_input"),
                 )
 
-                // Quick Mic Mute / Unmute or Take Mic button
-                val seat = mySeat
-                if (seat != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (seat.muted) MutedCrimson.copy(alpha = 0.22f) else LiveEmerald.copy(alpha = 0.25f),
-                        border = BorderStroke(
-                            1.5.dp,
-                            if (seat.muted) MutedCrimson else LiveEmerald,
-                        ),
-                        onClick = { requestUnmuteOrToggle(seat) },
-                        modifier = Modifier.testTag("room_toggle_mute_button"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(50.dp),
+                // Quick Mic Mute / Unmute or Take Mic button (Voice Rooms only)
+                if (isVoiceRoom) {
+                    val seat = mySeat
+                    if (seat != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (seat.muted) MutedCrimson.copy(alpha = 0.22f) else LiveEmerald.copy(alpha = 0.25f),
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (seat.muted) MutedCrimson else LiveEmerald,
+                            ),
+                            onClick = { requestUnmuteOrToggle(seat) },
+                            modifier = Modifier.testTag("room_toggle_mute_button"),
                         ) {
-                            Icon(
-                                imageVector = if (seat.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                contentDescription = if (seat.muted) stringResource(R.string.room_unmute_mic) else stringResource(R.string.room_mute_mic),
-                                tint = if (seat.muted) MutedCrimson else LiveEmerald,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(50.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (seat.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                    contentDescription = if (seat.muted) stringResource(R.string.room_unmute_mic) else stringResource(R.string.room_mute_mic),
+                                    tint = if (seat.muted) MutedCrimson else LiveEmerald,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                         }
-                    }
-                } else {
-                    Surface(
-                        shape = CircleShape,
-                        color = ElevatedVioletCard,
-                        border = BorderStroke(1.5.dp, ImperialGold),
-                        onClick = {
-                            val firstFree = seatNumbers.firstOrNull { idx ->
-                                val s = seatsByIndex[idx]
-                                s == null || (s.occupantId.isBlank() && !s.locked)
-                            }
-                            if (firstFree != null) {
-                                onClaimMic(firstFree, seatsByIndex[firstFree])
-                            }
-                        },
-                        modifier = Modifier.testTag("room_quick_take_mic_button"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(50.dp),
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = ElevatedVioletCard,
+                            border = BorderStroke(1.5.dp, ImperialGold),
+                            onClick = {
+                                val firstFree = seatNumbers.firstOrNull { idx ->
+                                    val s = seatsByIndex[idx]
+                                    s == null || (s.occupantId.isBlank() && !s.locked)
+                                }
+                                if (firstFree != null) {
+                                    onClaimMic(firstFree, seatsByIndex[firstFree])
+                                }
+                            },
+                            modifier = Modifier.testTag("room_quick_take_mic_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = stringResource(R.string.room_take_mic),
-                                tint = ImperialGold,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(50.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = stringResource(R.string.room_take_mic),
+                                    tint = ImperialGold,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -842,10 +936,15 @@ fun VoiceRoomDetailScreen(
         AlertDialog(
             onDismissRequest = { showCloseRoomConfirm = false },
             containerColor = DeepPlumContainer,
-            title = { Text("إغلاق الغرفة الصوتية؟", color = ChampagneGold) },
+            title = {
+                Text(
+                    if (isVoiceRoom) "إغلاق الغرفة الصوتية؟" else "إغلاق الغرفة العادية؟",
+                    color = ChampagneGold,
+                )
+            },
             text = {
                 Text(
-                    text = "بصفتك مشرف الغرفة، سيتم إنهاء البث وإغلاق الغرفة لجميع الأعضاء.",
+                    text = "بصفتك مشرف الغرفة، سيتم إنهاء الجلسة وإغلاق الغرفة لجميع الأعضاء.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },

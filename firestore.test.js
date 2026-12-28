@@ -467,3 +467,140 @@ test("Gifts: create transaction, participants query, and third-party isolation",
   // Gift transactions are immutable
   await assertFails(aliceDb.collection("gift_transactions").doc("tx_1").delete());
 });
+
+// 6. Normal Room vs Voice Room rules
+test("Normal rooms: roomType normal with 0 mics succeeds; mic creation inside normal room fails", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const t0 = pastDate(3000);
+
+  // Valid normal chat room (roomType = normal, micCapacity = 0)
+  await assertSucceeds(
+    aliceDb.collection("voice_rooms").doc("normal_room_1").set({
+      hostId: ALICE_UID,
+      hostName: "الأميرة نور",
+      title: "دردشة المساء العادية",
+      roomType: "normal",
+      category: "chat",
+      micCapacity: 0,
+      status: "live",
+      participantCount: 1,
+      occupiedMicsCount: 0,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+  );
+
+  // Normal room with micCapacity 10 must fail
+  await assertFails(
+    aliceDb.collection("voice_rooms").doc("normal_room_bad").set({
+      hostId: ALICE_UID,
+      hostName: "الأميرة نور",
+      title: "غرفة غير متطابقة",
+      roomType: "normal",
+      category: "chat",
+      micCapacity: 10,
+      status: "live",
+      participantCount: 1,
+      occupiedMicsCount: 0,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+  );
+
+  // Creating a mic seat inside a normal room (micCapacity == 0) must fail
+  await assertFails(
+    aliceDb.collection("voice_rooms").doc("normal_room_1").collection("mics").doc("seat_1").set({
+      roomId: "normal_room_1",
+      hostId: ALICE_UID,
+      seatIndex: 1,
+      occupantId: ALICE_UID,
+      occupantName: "الأميرة نور",
+      occupantAvatar: "royal_cat",
+      muted: true,
+      locked: false,
+      speaking: false,
+      updatedAt: pastDate(1000),
+    })
+  );
+});
+
+// 7. Admin Dashboard & Email Spoofing Test
+test("Admin Dashboard: verified admin succeeds; unverified email spoofing is rejected", async () => {
+  const t0 = pastDate(5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "طارق",
+      bio: "",
+      avatarPreset: "gold_crown",
+      level: 1,
+      xp: 0,
+      coinBalance: 500,
+      receivedGiftsCount: 0,
+      sentGiftsCount: 0,
+      directoryVisible: true,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+    await db.collection("voice_rooms").doc("bob_room").set({
+      hostId: BOB_UID,
+      hostName: "طارق",
+      title: "غرفة طارق",
+      roomType: "voice",
+      category: "majlis",
+      micCapacity: 10,
+      status: "live",
+      participantCount: 1,
+      occupiedMicsCount: 0,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+    await db.collection("agencies").doc("bob_agency").set({
+      name: "وكالة طارق",
+      description: "",
+      ownerId: BOB_UID,
+      managerId: BOB_UID,
+      managerName: "طارق",
+      badgeIcon: "crown",
+      memberCount: 1,
+      active: true,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+  });
+
+  // Spoofed admin with email_verified: false MUST FAIL
+  const spoofAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: "ahmed.khaterai95@gmail.com",
+    email_verified: false,
+  }).firestore();
+  await assertFails(
+    spoofAdminDb.collection("users").doc(BOB_UID).update({
+      coinBalance: 9999,
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(spoofAdminDb.collection("voice_rooms").doc("bob_room").delete());
+  await assertFails(spoofAdminDb.collection("agencies").doc("bob_agency").delete());
+
+  // Verified admin with email_verified: true MUST SUCCEED
+  const realAdminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "ahmed.khaterai95@gmail.com",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(BOB_UID).update({
+      coinBalance: 2500,
+      level: 5,
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("voice_rooms").doc("bob_room").update({
+      status: "closed",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertSucceeds(realAdminDb.collection("agencies").doc("bob_agency").delete());
+});

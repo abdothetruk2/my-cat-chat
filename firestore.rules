@@ -28,6 +28,17 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    // Bootstrapped Admin check (verifies email_verified == true to prevent spoofing)
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email == 'ahmed.khaterai95@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
     // --- VALIDATION BLUEPRINTS ---
 
     function isValidUserProfile(data) {
@@ -62,14 +73,18 @@ service cloud.firestore {
                'status', 'participantCount', 'occupiedMicsCount', 'createdAt', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'hostId', 'hostName', 'title', 'category', 'micCapacity',
+               'hostId', 'hostName', 'title', 'roomType', 'category', 'micCapacity',
                'status', 'participantCount', 'occupiedMicsCount', 'createdAt', 'updatedAt'
              ]) &&
              isValidId(data.hostId) &&
              data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 40 &&
              data.title is string && data.title.size() >= 2 && data.title.size() <= 60 &&
+             (!('roomType' in data) || data.roomType in ['voice', 'normal']) &&
              data.category in ['chat', 'music', 'poetry', 'gaming', 'majlis'] &&
-             data.micCapacity in [10, 20, 30] &&
+             (
+               ((!('roomType' in data) || data.roomType == 'voice') && data.micCapacity in [10, 20, 30]) ||
+               ('roomType' in data && data.roomType == 'normal' && data.micCapacity == 0)
+             ) &&
              data.status in ['live', 'closed'] &&
              data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 500 &&
              data.occupiedMicsCount is int && data.occupiedMicsCount >= 0 && data.occupiedMicsCount <= 30 &&
@@ -192,11 +207,17 @@ service cloud.firestore {
              isValidServerTimestamp(data.createdAt);
     }
 
+    // --- 0. ADMINS (Server-managed RBAC collection; never writable by clients) ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, write: if false;
+    }
+
     // --- 1. USERS (Public-safe social profiles, zero PII) ---
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) &&
-                    (request.auth.uid == userId || existing().directoryVisible == true);
-      allow list: if isSignedIn() && resource.data.directoryVisible == true;
+                    (isAdmin() || request.auth.uid == userId || existing().directoryVisible == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.directoryVisible == true);
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
@@ -213,6 +234,11 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt && (
+                         // Action 0: Admin moderation (adjust coins, level, XP, visibility)
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'bio', 'coinBalance', 'xp', 'level', 'directoryVisible', 'updatedAt'
+                          ])) ||
                          // Action 1: Owner edits profile or updates balance/XP after sending gift or daily bonus
                          (request.auth.uid == userId &&
                           incoming().receivedGiftsCount == existing().receivedGiftsCount &&
@@ -232,13 +258,13 @@ service cloud.firestore {
                           ]))
                        );
 
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
     }
 
-    // --- 2. VOICE ROOMS & SUBCOLLECTIONS ---
+    // --- 2. VOICE & NORMAL ROOMS + SUBCOLLECTIONS ---
     match /voice_rooms/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId);
-      allow list: if isSignedIn() && resource.data.status == 'live';
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'live');
 
       allow create: if isSignedIn() &&
                        isValidId(roomId) &&
@@ -249,24 +275,31 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        isValidId(roomId) &&
                        isValidVoiceRoom(incoming()) &&
-                       existing().status != 'closed' &&
                        incoming().hostId == existing().hostId &&
                        incoming().createdAt == existing().createdAt && (
-                         // Action 1: Host/Moderator updates room details or closes room
-                         (existing().hostId == request.auth.uid &&
+                         // Action 0: Admin override (can moderate or close/reopen any room)
+                         (isAdmin() &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'title', 'category', 'micCapacity', 'status',
                             'participantCount', 'occupiedMicsCount', 'updatedAt'
                           ])) ||
-                         // Action 2: Participant join/leave or mic seat occupancy count sync
-                         (incoming().diff(existing()).affectedKeys().hasOnly([
+                         // Action 1: Host/Moderator updates live room details or closes room
+                         (existing().status != 'closed' &&
+                          existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'category', 'micCapacity', 'status',
+                            'participantCount', 'occupiedMicsCount', 'updatedAt'
+                          ])) ||
+                         // Action 2: Participant join/leave or mic seat occupancy count sync on live room
+                         (existing().status != 'closed' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
                             'participantCount', 'occupiedMicsCount', 'updatedAt'
                           ]))
                        );
 
-      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostId == request.auth.uid || isAdmin());
 
-      // Mic seats subcollection
+      // Mic seats subcollection (voice rooms only; micCapacity == 0 blocks normal rooms)
       match /mics/{seatKey} {
         allow get: if isSignedIn() && isValidId(roomId) && isValidId(seatKey);
         allow list: if isSignedIn() && resource.data.roomId == roomId;
@@ -287,8 +320,8 @@ service cloud.firestore {
                          incoming().roomId == existing().roomId &&
                          incoming().hostId == existing().hostId &&
                          incoming().seatIndex == existing().seatIndex && (
-                           // Action 1: Room Moderator controls mute, lock, or removes speaker
-                           (existing().hostId == request.auth.uid &&
+                           // Action 0/1: Admin or Room Moderator controls mute, lock, or removes speaker
+                           ((isAdmin() || existing().hostId == request.auth.uid) &&
                             incoming().diff(existing()).affectedKeys().hasOnly([
                               'occupantId', 'occupantName', 'occupantAvatar', 'muted', 'locked', 'speaking', 'updatedAt'
                             ])) ||
@@ -308,7 +341,7 @@ service cloud.firestore {
                          );
 
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(seatKey) &&
-                         (existing().hostId == request.auth.uid || existing().occupantId == request.auth.uid);
+                         (isAdmin() || existing().hostId == request.auth.uid || existing().occupantId == request.auth.uid);
       }
 
       // Room participants subcollection
@@ -337,7 +370,7 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(participantUid) &&
-                         (participantUid == request.auth.uid ||
+                         (isAdmin() || participantUid == request.auth.uid ||
                           get(/databases/$(database)/documents/voice_rooms/$(roomId)).data.hostId == request.auth.uid);
       }
 
@@ -353,14 +386,15 @@ service cloud.firestore {
                          incoming().senderId == request.auth.uid &&
                          exists(/databases/$(database)/documents/voice_rooms/$(roomId));
 
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isAdmin();
       }
     }
 
     // --- 3. AGENCIES & MEMBERS ---
     match /agencies/{agencyId} {
       allow get: if isSignedIn() && isValidId(agencyId);
-      allow list: if isSignedIn() && resource.data.active == true;
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
 
       allow create: if isSignedIn() &&
                        isValidId(agencyId) &&
@@ -375,6 +409,12 @@ service cloud.firestore {
                        isValidAgency(incoming()) &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().createdAt == existing().createdAt && (
+                         // Action 0: Admin moderation
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'description', 'managerId', 'managerName',
+                            'badgeIcon', 'memberCount', 'active', 'updatedAt'
+                          ])) ||
                          // Action 1: Owner updates agency info or assigns manager
                          (existing().ownerId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -388,7 +428,7 @@ service cloud.firestore {
                           ]))
                        );
 
-      allow delete: if isSignedIn() && isValidId(agencyId) && existing().ownerId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(agencyId) && (existing().ownerId == request.auth.uid || isAdmin());
 
       match /members/{memberUid} {
         allow get: if isSignedIn() && isValidId(agencyId) && isValidId(memberUid);
@@ -400,6 +440,7 @@ service cloud.firestore {
                          isValidAgencyMember(incoming(), agencyId) &&
                          incoming().userId == memberUid &&
                          exists(/databases/$(database)/documents/agencies/$(agencyId)) && (
+                           isAdmin() ||
                            get(/databases/$(database)/documents/agencies/$(agencyId)).data.ownerId == request.auth.uid ||
                            get(/databases/$(database)/documents/agencies/$(agencyId)).data.managerId == request.auth.uid
                          );
@@ -412,7 +453,7 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          incoming().ownerId == existing().ownerId &&
                          incoming().joinedAt == existing().joinedAt &&
-                         existing().ownerId == request.auth.uid &&
+                         (isAdmin() || existing().ownerId == request.auth.uid) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'role', 'managerId'
                          ]);
@@ -421,6 +462,7 @@ service cloud.firestore {
                          isValidId(agencyId) &&
                          isValidId(memberUid) &&
                          memberUid != existing().ownerId && (
+                           isAdmin() ||
                            existing().ownerId == request.auth.uid ||
                            existing().managerId == request.auth.uid ||
                            memberUid == request.auth.uid
@@ -431,8 +473,8 @@ service cloud.firestore {
     // --- 4. GIFT TRANSACTIONS (Immutable history) ---
     match /gift_transactions/{txId} {
       allow get: if isSignedIn() && isValidId(txId) &&
-                    (request.auth.uid in existing().participants);
-      allow list: if isSignedIn() && (request.auth.uid in resource.data.participants);
+                    (isAdmin() || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && (isAdmin() || request.auth.uid in resource.data.participants);
 
       allow create: if isSignedIn() &&
                        isValidId(txId) &&

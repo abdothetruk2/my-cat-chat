@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MonetizationOn
@@ -81,6 +82,8 @@ fun ProfileScreen(
     userProfile: UserProfile,
     giftHistoryState: UiState<List<GiftTransaction>>,
     isBusy: Boolean,
+    showAdminButton: Boolean = false,
+    onOpenAdminDashboard: () -> Unit = {},
     onUpdateProfile: (displayName: String, bio: String, avatarPreset: String, avatarUrl: String?) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
@@ -216,6 +219,84 @@ fun ProfileScreen(
                     value = "${userProfile.receivedGiftsCount}",
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        // Admin Dashboard Entry Card (visible for verified admins & guest local preview)
+        if (showAdminButton) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = DeepPlumContainer,
+                    border = BorderStroke(
+                        1.5.dp,
+                        Brush.horizontalGradient(listOf(ImperialGold, OrchidGlow)),
+                    ),
+                    onClick = onOpenAdminDashboard,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_admin_dashboard_button"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(DeepRoyalPurple.copy(alpha = 0.75f), DeepPlumContainer)
+                                )
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ImperialGold.copy(alpha = 0.2f),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = ImperialGold,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.admin_dashboard_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ChampagneGold,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.admin_dashboard_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ImperialGold,
+                        ) {
+                            Text(
+                                text = "فتح",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = VelvetMidnight,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
 

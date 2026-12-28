@@ -38,6 +38,7 @@ data class VoiceRoom(
     val hostId: String = "",
     val hostName: String = "",
     val title: String = "",
+    val roomType: String = "voice",
     val category: String = "majlis",
     val micCapacity: Long = 10L,
     val status: String = "live",
@@ -133,6 +134,16 @@ data class GiftTransaction(
     val roomId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
+
+enum class RoomType(val key: String, val arabicLabel: String) {
+    VOICE("voice", "غرفة صوتية"),
+    NORMAL("normal", "غرفة عادية");
+
+    companion object {
+        fun fromKey(raw: String): RoomType =
+            entries.firstOrNull { it.key == raw } ?: VOICE
+    }
+}
 
 enum class RoomCategory(val key: String, val arabicLabel: String) {
     MAJLIS("majlis", "مجلس عام"),

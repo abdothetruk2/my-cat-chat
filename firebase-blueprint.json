@@ -77,7 +77,7 @@
     },
     "VoiceRoom": {
       "title": "VoiceRoom",
-      "description": "Live Arabic social voice room with 10, 20, or 30 mic seats and a room host.",
+      "description": "Live Arabic social room supporting Voice Rooms (10, 20, or 30 mic seats) and Normal Chat Rooms.",
       "type": "object",
       "properties": {
         "hostId": {
@@ -90,7 +90,12 @@
         },
         "title": {
           "type": "string",
-          "description": "Voice room title (2-60 chars)."
+          "description": "Room title (2-60 chars)."
+        },
+        "roomType": {
+          "type": "string",
+          "enum": ["voice", "normal"],
+          "description": "Room mode: voice (with mics) or normal (chat & gifts lounge)."
         },
         "category": {
           "type": "string",
@@ -99,8 +104,8 @@
         },
         "micCapacity": {
           "type": "integer",
-          "enum": [10, 20, 30],
-          "description": "Total mic seats capacity (10, 20, or 30)."
+          "enum": [0, 10, 20, 30],
+          "description": "Total mic seats capacity (0 for normal rooms; 10, 20, or 30 for voice rooms)."
         },
         "status": {
           "type": "string",

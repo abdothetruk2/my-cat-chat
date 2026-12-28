@@ -13,6 +13,7 @@ import com.example.data.MicSeat
 import com.example.data.RoomCategory
 import com.example.data.RoomMessage
 import com.example.data.RoomParticipant
+import com.example.data.RoomType
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.VoiceRoom
@@ -138,7 +139,7 @@ class GuestMyCatViewModel(
 
     // ==================== VOICE ROOMS & MICS ====================
 
-    fun createRoom(title: String, category: RoomCategory, micCapacity: Long) {
+    fun createRoom(title: String, roomType: RoomType, category: RoomCategory, micCapacity: Long) {
         val cleanTitle = title.trim().take(60)
         if (cleanTitle.length < 2) {
             postFeedback("عنوان الغرفة يجب أن يكون حرفين على الأقل")
@@ -147,32 +148,40 @@ class GuestMyCatViewModel(
         val profile = _userProfile.value
         val roomId = "local_room_${UUID.randomUUID().toString().take(8)}"
         val now = Timestamp.now()
+        val resolvedCapacity = if (roomType == RoomType.NORMAL) 0L else micCapacity
         val room = VoiceRoom(
             id = roomId,
             hostId = profile.userId,
             hostName = profile.displayName,
             title = cleanTitle,
+            roomType = roomType.key,
             category = category.key,
-            micCapacity = micCapacity,
+            micCapacity = resolvedCapacity,
             status = "live",
             participantCount = 1L,
-            occupiedMicsCount = 1L,
+            occupiedMicsCount = if (roomType == RoomType.VOICE) 1L else 0L,
             createdAt = now,
             updatedAt = now,
         )
-        val initialSeat = MicSeat(
-            id = "seat_1",
-            roomId = roomId,
-            hostId = profile.userId,
-            seatIndex = 1L,
-            occupantId = profile.userId,
-            occupantName = profile.displayName,
-            occupantAvatar = profile.avatarPreset,
-            muted = true,
-            locked = false,
-            speaking = false,
-            updatedAt = now,
-        )
+        val initialSeats = if (roomType == RoomType.VOICE) {
+            listOf(
+                MicSeat(
+                    id = "seat_1",
+                    roomId = roomId,
+                    hostId = profile.userId,
+                    seatIndex = 1L,
+                    occupantId = profile.userId,
+                    occupantName = profile.displayName,
+                    occupantAvatar = profile.avatarPreset,
+                    muted = true,
+                    locked = false,
+                    speaking = false,
+                    updatedAt = now,
+                )
+            )
+        } else {
+            emptyList()
+        }
         val hostParticipant = RoomParticipant(
             id = profile.userId,
             roomId = roomId,
@@ -183,24 +192,29 @@ class GuestMyCatViewModel(
             role = "host",
             joinedAt = now,
         )
+        val welcomeText = if (roomType == RoomType.VOICE) {
+            "تم افتتاح الغرفة الصوتية المحلية بسعة $resolvedCapacity مايك. سجّل بحساب Google للانضمام للغرف السحابية."
+        } else {
+            "تم افتتاح الغرفة العادية المحلية للدردشة. سجّل بحساب Google للانضمام للغرف السحابية."
+        }
         val welcomeMsg = RoomMessage(
             id = "msg_${UUID.randomUUID().toString().take(8)}",
             roomId = roomId,
             senderId = profile.userId,
             senderName = profile.displayName,
-            content = "تم افتتاح الغرفة المحلية بسعة $micCapacity مايك. سجّل بحساب Google للانضمام للغرف السحابية المباشرة.",
+            content = welcomeText,
             messageType = "system",
             createdAt = now,
         )
 
-        roomMicsByRoom[roomId] = listOf(initialSeat)
+        roomMicsByRoom[roomId] = initialSeats
         roomParticipantsByRoom[roomId] = listOf(hostParticipant)
         roomMessagesByRoom[roomId] = listOf(welcomeMsg)
 
         val currentList = (_liveRooms.value as? UiState.Success)?.data.orEmpty()
         _liveRooms.value = UiState.Success(listOf(room) + currentList)
         openRoom(room)
-        postFeedback("تم إنشاء الغرفة الصوتية بنجاح")
+        postFeedback(if (roomType == RoomType.VOICE) "تم إنشاء الغرفة الصوتية بنجاح" else "تم إنشاء الغرفة العادية بنجاح")
     }
 
     fun openRoom(room: VoiceRoom) {
@@ -429,6 +443,45 @@ class GuestMyCatViewModel(
 
     fun notifyCloudRequiredForSocialAction(actionLabel: String) {
         postFeedback("$actionLabel يتطلب تسجيل الدخول بحساب Google للتواصل مع الأعضاء الآخرين")
+    }
+
+    // ==================== LOCAL ADMIN DASHBOARD ACTIONS ====================
+
+    fun adminGrantCoins(deltaCoins: Long = 500L) {
+        _userProfile.update { it.copy(coinBalance = it.coinBalance + deltaCoins, updatedAt = Timestamp.now()) }
+        postFeedback("تمت إضافة $deltaCoins عملة (الوضع المحلي)")
+    }
+
+    fun adminPromoteSelf() {
+        _userProfile.update { current ->
+            val nextLevel = (current.level + 1L).coerceAtMost(100L)
+            current.copy(level = nextLevel, xp = maxOf(current.xp, (nextLevel - 1L) * 250L), updatedAt = Timestamp.now())
+        }
+        postFeedback("تمت ترقية المستوى بنجاح (الوضع المحلي)")
+    }
+
+    fun adminDeleteRoom(room: VoiceRoom) {
+        val remaining = (_liveRooms.value as? UiState.Success)?.data.orEmpty().filterNot { it.id == room.id }
+        _liveRooms.value = UiState.Success(remaining)
+        roomMicsByRoom.remove(room.id)
+        roomParticipantsByRoom.remove(room.id)
+        roomMessagesByRoom.remove(room.id)
+        if (_activeRoomId.value == room.id) {
+            stopMicMonitoring()
+            _activeRoomId.value = null
+            _activeRoom.value = null
+        }
+        postFeedback("تم حذف غرفة «${room.title}»")
+    }
+
+    fun adminDeleteAgency(agency: Agency) {
+        val remaining = (_agencies.value as? UiState.Success)?.data.orEmpty().filterNot { it.id == agency.id }
+        _agencies.value = UiState.Success(remaining)
+        agencyMembersByAgency.remove(agency.id)
+        if (_selectedAgencyId.value == agency.id) {
+            _selectedAgencyId.value = null
+        }
+        postFeedback("تم حذف وكالة «${agency.name}»")
     }
 
     override fun onCleared() {

@@ -14,6 +14,7 @@ import com.example.data.MyCatRepository
 import com.example.data.RoomCategory
 import com.example.data.RoomMessage
 import com.example.data.RoomParticipant
+import com.example.data.RoomType
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.VoiceRoom
@@ -38,6 +39,9 @@ class MyCatViewModel(
     private val repository: MyCatRepository,
     val currentUserId: String,
 ) : ViewModel() {
+
+    val isAdmin: Boolean
+        get() = repository.isCurrentUserAdmin()
 
     private fun <T> Flow<T>.toUiStateFlow(tagLabel: String): StateFlow<UiState<T>> =
         this.map<T, UiState<T>> { UiState.Success(it) }
@@ -188,6 +192,7 @@ class MyCatViewModel(
 
     fun createRoom(
         title: String,
+        roomType: RoomType,
         category: RoomCategory,
         micCapacity: Long,
         onRoomCreated: (String) -> Unit,
@@ -198,11 +203,14 @@ class MyCatViewModel(
         }
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.createVoiceRoom(title, category, micCapacity, profile)
+            val result = repository.createVoiceRoom(title, roomType, category, micCapacity, profile)
             _isBusy.value = false
             result.onSuccess { roomId ->
                 _activeRoomId.value = roomId
-                postFeedback("تم إنشاء الغرفة الصوتية بنجاح")
+                postFeedback(
+                    if (roomType == RoomType.VOICE) "تم إنشاء الغرفة الصوتية بنجاح"
+                    else "تم إنشاء الغرفة العادية بنجاح"
+                )
                 onRoomCreated(roomId)
             }.onFailure { err ->
                 postFeedback(err.localizedMessage ?: "تعذر إنشاء الغرفة")
@@ -434,6 +442,76 @@ class MyCatViewModel(
                 postFeedback("تم إرسال هدية «${gift.arabicName}» إلى ${recipient.displayName} بنجاح!")
             }.onFailure { err ->
                 postFeedback(err.localizedMessage ?: "تعذر إرسال الهدية")
+            }
+        }
+    }
+
+    // ==================== ADMIN DASHBOARD ACTIONS ====================
+
+    fun adminGrantCoins(targetUser: UserProfile, deltaCoins: Long = 500L) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.adminGrantCoins(targetUser, deltaCoins)
+            _isBusy.value = false
+            result.onSuccess {
+                postFeedback("تمت إضافة $deltaCoins عملة إلى ${targetUser.displayName}")
+            }.onFailure { err ->
+                postFeedback(err.localizedMessage ?: "تعذر تعديل الرصيد")
+            }
+        }
+    }
+
+    fun adminPromoteUser(targetUser: UserProfile) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.adminPromoteUserLevel(targetUser)
+            _isBusy.value = false
+            result.onSuccess {
+                postFeedback("تمت ترقية ${targetUser.displayName} إلى المستوى ${targetUser.level + 1}")
+            }.onFailure { err ->
+                postFeedback(err.localizedMessage ?: "تعذر ترقية العضو")
+            }
+        }
+    }
+
+    fun adminCloseRoom(room: VoiceRoom) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.closeVoiceRoom(room.id)
+            _isBusy.value = false
+            result.onSuccess {
+                if (_activeRoomId.value == room.id) _activeRoomId.value = null
+                postFeedback("تم إغلاق غرفة «${room.title}»")
+            }.onFailure { err ->
+                postFeedback(err.localizedMessage ?: "تعذر إغلاق الغرفة")
+            }
+        }
+    }
+
+    fun adminDeleteRoom(room: VoiceRoom) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.adminDeleteRoom(room.id)
+            _isBusy.value = false
+            result.onSuccess {
+                if (_activeRoomId.value == room.id) _activeRoomId.value = null
+                postFeedback("تم حذف غرفة «${room.title}»")
+            }.onFailure { err ->
+                postFeedback(err.localizedMessage ?: "تعذر حذف الغرفة")
+            }
+        }
+    }
+
+    fun adminDeleteAgency(agency: Agency) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.adminDeleteAgency(agency.id)
+            _isBusy.value = false
+            result.onSuccess {
+                if (_selectedAgencyId.value == agency.id) _selectedAgencyId.value = null
+                postFeedback("تم حذف وكالة «${agency.name}»")
+            }.onFailure { err ->
+                postFeedback(err.localizedMessage ?: "تعذر حذف الوكالة")
             }
         }
     }

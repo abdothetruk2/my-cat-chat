@@ -72,6 +72,7 @@ import com.example.auth.signOutUser
 import com.example.data.MyCatRepository
 import com.example.data.UiState
 import com.example.ui.components.RoyalGradientBackground
+import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AgenciesScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GiftsScreen
@@ -201,6 +202,8 @@ private fun GuestMyCatApp(
         }
     }
 
+    var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
+
     val room = activeRoom
     if (!activeRoomId.isNullOrBlank() && room != null) {
         Box(Modifier.fillMaxSize()) {
@@ -227,6 +230,32 @@ private fun GuestMyCatApp(
                 },
                 onSendMessage = { text -> guestViewModel.sendRoomChatMessage(room.id, text) },
                 onSendGift = { _, _ -> guestViewModel.notifyCloudRequiredForSocialAction("إرسال الهدايا للأعضاء") },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = DeepRoyalPurple,
+                    contentColor = ChampagneGold,
+                )
+            }
+        }
+    } else if (showAdminDashboard) {
+        Box(Modifier.fillMaxSize()) {
+            AdminDashboardScreen(
+                rooms = (roomsState as? UiState.Success)?.data.orEmpty(),
+                users = listOf(userProfile),
+                agencies = (agenciesState as? UiState.Success)?.data.orEmpty(),
+                isBusy = false,
+                isLocalGuestMode = true,
+                onClose = { showAdminDashboard = false },
+                onCloseRoom = null,
+                onDeleteRoom = { targetRoom -> guestViewModel.adminDeleteRoom(targetRoom) },
+                onGrantCoins = { guestViewModel.adminGrantCoins() },
+                onPromoteUser = { guestViewModel.adminPromoteSelf() },
+                onDeleteAgency = { targetAgency -> guestViewModel.adminDeleteAgency(targetAgency) },
             )
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -361,8 +390,8 @@ private fun GuestMyCatApp(
                                         userProfile = userProfile,
                                         roomsState = roomsState,
                                         isBusy = false,
-                                        onCreateRoom = { title, cat, cap ->
-                                            guestViewModel.createRoom(title, cat, cap)
+                                        onCreateRoom = { title, roomType, cat, cap ->
+                                            guestViewModel.createRoom(title, roomType, cat, cap)
                                         },
                                         onEnterRoom = { targetRoom -> guestViewModel.openRoom(targetRoom) },
                                     )
@@ -402,6 +431,8 @@ private fun GuestMyCatApp(
                                         userProfile = userProfile,
                                         giftHistoryState = giftHistoryState,
                                         isBusy = false,
+                                        showAdminButton = true,
+                                        onOpenAdminDashboard = { showAdminDashboard = true },
                                         onUpdateProfile = { name, bio, preset, avatarUrl ->
                                             guestViewModel.updateProfile(name, bio, preset, avatarUrl)
                                         },
@@ -499,6 +530,7 @@ private fun AuthenticatedMyCatApp(
             } else {
                 val activeRoom = (activeRoomState as? UiState.Success)?.data
                 val directoryUsers = (directoryState as? UiState.Success)?.data.orEmpty()
+                var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
 
                 if (!activeRoomId.isNullOrBlank() && activeRoom != null && activeRoom.status == "live") {
                     Box(Modifier.fillMaxSize()) {
@@ -525,6 +557,32 @@ private fun AuthenticatedMyCatApp(
                             },
                             onSendMessage = { text -> viewModel.sendRoomChatMessage(activeRoom.id, text) },
                             onSendGift = { rec, gift -> viewModel.sendGift(rec, gift, activeRoom.id) },
+                        )
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp),
+                        ) { data ->
+                            Snackbar(
+                                snackbarData = data,
+                                containerColor = DeepRoyalPurple,
+                                contentColor = ChampagneGold,
+                            )
+                        }
+                    }
+                } else if (showAdminDashboard && viewModel.isAdmin) {
+                    Box(Modifier.fillMaxSize()) {
+                        AdminDashboardScreen(
+                            rooms = (roomsState as? UiState.Success)?.data.orEmpty(),
+                            users = directoryUsers,
+                            agencies = (agenciesState as? UiState.Success)?.data.orEmpty(),
+                            isBusy = isBusy,
+                            isLocalGuestMode = false,
+                            onClose = { showAdminDashboard = false },
+                            onCloseRoom = { targetRoom -> viewModel.adminCloseRoom(targetRoom) },
+                            onDeleteRoom = { targetRoom -> viewModel.adminDeleteRoom(targetRoom) },
+                            onGrantCoins = { targetUser -> viewModel.adminGrantCoins(targetUser) },
+                            onPromoteUser = { targetUser -> viewModel.adminPromoteUser(targetUser) },
+                            onDeleteAgency = { targetAgency -> viewModel.adminDeleteAgency(targetAgency) },
                         )
                         SnackbarHost(
                             hostState = snackbarHostState,
@@ -627,8 +685,8 @@ private fun AuthenticatedMyCatApp(
                                                 userProfile = userProfile,
                                                 roomsState = roomsState,
                                                 isBusy = isBusy,
-                                                onCreateRoom = { title, cat, cap ->
-                                                    viewModel.createRoom(title, cat, cap) {}
+                                                onCreateRoom = { title, roomType, cat, cap ->
+                                                    viewModel.createRoom(title, roomType, cat, cap) {}
                                                 },
                                                 onEnterRoom = { room -> viewModel.openRoom(room) },
                                             )
@@ -668,6 +726,8 @@ private fun AuthenticatedMyCatApp(
                                                 userProfile = userProfile,
                                                 giftHistoryState = giftHistoryState,
                                                 isBusy = isBusy,
+                                                showAdminButton = viewModel.isAdmin,
+                                                onOpenAdminDashboard = { showAdminDashboard = true },
                                                 onUpdateProfile = { name, bio, preset, avatarUrl ->
                                                     viewModel.updateProfile(name, bio, preset, avatarUrl)
                                                 },

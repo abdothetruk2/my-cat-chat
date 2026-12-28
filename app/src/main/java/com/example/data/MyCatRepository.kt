@@ -29,6 +29,15 @@ class MyCatRepository(
         )
     )
 
+    companion object {
+        const val BOOTSTRAPPED_ADMIN_EMAIL = "ahmed.khaterai95@gmail.com"
+    }
+
+    fun isCurrentUserAdmin(): Boolean {
+        val user = auth.currentUser ?: return false
+        return user.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && user.isEmailVerified
+    }
+
     private fun requireUserId(): String {
         val uid = auth.currentUser?.uid
         if (uid.isNullOrBlank()) {
@@ -257,6 +266,7 @@ class MyCatRepository(
 
     suspend fun createVoiceRoom(
         title: String,
+        roomType: RoomType,
         category: RoomCategory,
         micCapacity: Long,
         hostProfile: UserProfile,
@@ -267,23 +277,26 @@ class MyCatRepository(
         return try {
             val cleanTitle = title.trim().take(60)
             require(cleanTitle.length >= 2) { "عنوان الغرفة يجب أن يكون حرفين على الأقل" }
-            require(micCapacity in listOf(10L, 20L, 30L)) { "سعة المايكات يجب أن تكون 10 أو 20 أو 30" }
+            val resolvedCapacity = if (roomType == RoomType.NORMAL) 0L else micCapacity
+            if (roomType == RoomType.VOICE) {
+                require(resolvedCapacity in listOf(10L, 20L, 30L)) { "سعة المايكات يجب أن تكون 10 أو 20 أو 30" }
+            }
 
             val roomPayload = mapOf(
                 "hostId" to uid,
                 "hostName" to hostProfile.displayName.take(40).ifBlank { "مشرف الغرفة" },
                 "title" to cleanTitle,
+                "roomType" to roomType.key,
                 "category" to category.key,
-                "micCapacity" to micCapacity,
+                "micCapacity" to resolvedCapacity,
                 "status" to "live",
                 "participantCount" to 1L,
-                "occupiedMicsCount" to 1L,
+                "occupiedMicsCount" to if (roomType == RoomType.VOICE) 1L else 0L,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
             roomRef.set(roomPayload).await()
 
-            // Seat the host automatically on Mic #1 and register host as participant
             val hostParticipant = mapOf(
                 "roomId" to roomRef.id,
                 "userId" to uid,
@@ -295,25 +308,32 @@ class MyCatRepository(
             )
             roomRef.collection("participants").document(uid).set(hostParticipant).await()
 
-            val seat1 = mapOf(
-                "roomId" to roomRef.id,
-                "hostId" to uid,
-                "seatIndex" to 1L,
-                "occupantId" to uid,
-                "occupantName" to hostProfile.displayName.take(40),
-                "occupantAvatar" to hostProfile.avatarPreset.take(40),
-                "muted" to true,
-                "locked" to false,
-                "speaking" to false,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            roomRef.collection("mics").document("seat_1").set(seat1).await()
+            if (roomType == RoomType.VOICE) {
+                val seat1 = mapOf(
+                    "roomId" to roomRef.id,
+                    "hostId" to uid,
+                    "seatIndex" to 1L,
+                    "occupantId" to uid,
+                    "occupantName" to hostProfile.displayName.take(40),
+                    "occupantAvatar" to hostProfile.avatarPreset.take(40),
+                    "muted" to true,
+                    "locked" to false,
+                    "speaking" to false,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                roomRef.collection("mics").document("seat_1").set(seat1).await()
+            }
 
+            val welcomeText = if (roomType == RoomType.VOICE) {
+                "تم افتتاح الغرفة الصوتية بسعة $resolvedCapacity مايك، أهلاً بالجميع!"
+            } else {
+                "تم افتتاح الغرفة العادية للدردشة والهدايا، أهلاً بالجميع!"
+            }
             val welcomeMsg = mapOf(
                 "roomId" to roomRef.id,
                 "senderId" to uid,
                 "senderName" to hostProfile.displayName.take(40),
-                "content" to "تم افتتاح الغرفة الصوتية بسعة $micCapacity مايك، أهلاً بالجميع!",
+                "content" to welcomeText,
                 "messageType" to "system",
                 "createdAt" to FieldValue.serverTimestamp(),
             )
@@ -990,6 +1010,78 @@ class MyCatRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // ==================== ADMIN DASHBOARD OPERATIONS ====================
+
+    suspend fun adminGrantCoins(targetUser: UserProfile, deltaCoins: Long): Result<Unit> {
+        val path = "users/${targetUser.userId}"
+        return try {
+            requireUserId()
+            val nextBalance = (targetUser.coinBalance + deltaCoins).coerceIn(0L, 100_000_000L)
+            db.collection("users").document(targetUser.userId).update(
+                mapOf(
+                    "coinBalance" to nextBalance,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminPromoteUserLevel(targetUser: UserProfile): Result<Unit> {
+        val path = "users/${targetUser.userId}"
+        return try {
+            requireUserId()
+            val nextLevel = (targetUser.level + 1L).coerceIn(1L, 100L)
+            val nextXp = maxOf(targetUser.xp, (nextLevel - 1L) * 250L)
+            db.collection("users").document(targetUser.userId).update(
+                mapOf(
+                    "level" to nextLevel,
+                    "xp" to nextXp,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteRoom(roomId: String): Result<Unit> {
+        val path = "voice_rooms/$roomId"
+        return try {
+            requireUserId()
+            db.collection("voice_rooms").document(roomId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteAgency(agencyId: String): Result<Unit> {
+        val path = "agencies/$agencyId"
+        return try {
+            requireUserId()
+            db.collection("agencies").document(agencyId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
